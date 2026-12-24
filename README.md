@@ -47,7 +47,7 @@ cd frontend
 npm install
 npm run dev
 ```
-Open http://localhost:3000 in your browser.
+Open   https://frontend-89vr.vercel.app  in your browser.
 
 ### 4. Run Full Stack with Docker
 ```bash
