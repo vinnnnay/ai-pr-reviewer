@@ -238,7 +238,7 @@ function FindingCard({
           className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 text-xs font-medium text-indigo-200 hover:bg-indigo-500/25 disabled:opacity-50"
         >
           <Send className="h-3.5 w-3.5" />
-          {posting ? "Posting..." : "Post Suggestion to GitHub"}
+          {posting ? "Posting..." : "Post comment"}
         </button>
 
         {canApplyChanges ? (
@@ -249,15 +249,15 @@ function FindingCard({
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <GitCommitHorizontal className="h-3.5 w-3.5" />
-            {applying ? "Applying..." : "Apply Fix to Branch"}
+            {applying ? "Applying..." : "Apply fix"}
           </button>
         ) : (
           <span
-            title="Disabled for external repositories (Suggest-Only mode)"
+            title="Requires write access to commit directly to this repository"
             className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-1.5 text-xs text-slate-500"
           >
             <Lock className="h-3.5 w-3.5" />
-            Apply Fix (Owner Only)
+            Apply fix
           </span>
         )}
       </div>
@@ -303,7 +303,7 @@ function FileDiffSection({
           <span className="text-rose-400">-{file.deletions}</span>
           {findings.length > 0 ? (
             <span className="rounded-full bg-indigo-500/20 px-2.5 py-0.5 font-sans text-[11px] font-medium text-indigo-300">
-              {findings.length} finding(s)
+              {findings.length} {findings.length === 1 ? "finding" : "findings"}
             </span>
           ) : null}
         </div>
@@ -479,7 +479,7 @@ export default function PullRequestReviewPage() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              Re-Run Gemini Review
+              Re-run review
             </button>
             <a
               href={pr.html_url}
@@ -506,29 +506,27 @@ export default function PullRequestReviewPage() {
               </span>
             </div>
             <span className="text-xs font-medium text-slate-300">
-              {pr.findings.length} validated finding(s) across {pr.files.length} file(s)
+              {pr.findings.length} {pr.findings.length === 1 ? "finding" : "findings"} ·{" "}
+              {pr.files.length} {pr.files.length === 1 ? "file" : "files"}
             </span>
           </div>
 
           <p className="mt-3 text-sm leading-relaxed text-slate-200">
-            {pr.summary || "AI review summary will appear here once analysis completes."}
+            {pr.summary || "Review summary will appear here once analysis completes."}
           </p>
 
           {!pr.can_apply_changes ? (
-            <div className="mt-4 rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
-              <strong>External Repo Guardrail Active:</strong> Direct branch commits are blocked
-              because you do not have push permissions on this repository. Edit suggestions, copy
-              Markdown, or manually post review comments.
-            </div>
+            <p className="mt-4 border-t border-slate-800/80 pt-3 text-xs text-slate-400">
+              Read-only access — direct commits are disabled on this repository. You can copy
+              Markdown or post review comments instead.
+            </p>
           ) : null}
         </section>
 
         {/* Fallback cards if any finding wasn't matched to a displayed hunk */}
         {unanchoredFindings.length > 0 ? (
           <section className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-              Additional Findings
-            </h2>
+            <h2 className="text-sm font-semibold text-slate-300">Additional findings</h2>
             <div className="space-y-3">
               {unanchoredFindings.map((f) => (
                 <FindingCard
@@ -545,12 +543,10 @@ export default function PullRequestReviewPage() {
 
         {/* Diffs + Inline Finding Cards */}
         <section className="space-y-5">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-            Changed Files & Inline Suggestions
-          </h2>
+          <h2 className="text-sm font-semibold text-slate-300">Files changed</h2>
           {pr.files.length === 0 ? (
             <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-8 text-center text-sm text-slate-400">
-              No reviewable diff patches found for this PR.
+              No reviewable diff patches found for this pull request.
             </div>
           ) : (
             pr.files.map((file) => (

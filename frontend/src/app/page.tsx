@@ -91,11 +91,7 @@ export default function DashboardHomePage() {
     try {
       const created = await api.addRepo(repoUrl.trim());
       setRepoUrl("");
-      setBanner(
-        `Monitoring ${created.owner}/${created.name} (${
-          created.ownership_mode === "owned_writable" ? "Owner Mode" : "Suggest Only"
-        }).`
-      );
+      setBanner(`Added ${created.owner}/${created.name}. Syncing open pull requests now.`);
       await loadRepos();
       setSelectedRepoId(created.id);
     } catch (err) {
@@ -111,10 +107,13 @@ export default function DashboardHomePage() {
     setBanner(null);
     try {
       const res = await api.syncRepo(repoId);
+      const prLabel = `${res.synced_prs} open ${res.synced_prs === 1 ? "PR" : "PRs"}`;
       setBanner(
         res.not_modified
-          ? "ETag 304 Not Modified — no new PR changes on GitHub."
-          : `Synced ${res.synced_prs} open PR(s); queued ${res.queued_reviews} AI review(s).`
+          ? "Already up to date — no new pull request changes."
+          : res.queued_reviews > 0
+          ? `Synced ${prLabel} and queued ${res.queued_reviews} for review.`
+          : `Synced ${prLabel}.`
       );
       await loadRepos();
       if (selectedRepoId === repoId) {
@@ -164,16 +163,15 @@ export default function DashboardHomePage() {
               <Shield className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-base font-semibold tracking-tight text-white">
-                AI PR Monitor & Code Review
-              </h1>
+              <h1 className="text-base font-semibold tracking-tight text-white">PR Monitor</h1>
               <p className="text-xs text-slate-400">
-                LangGraph + Gemini Multi-Agent Security & Logic Review
+                Automated pull request & security reviews
               </p>
             </div>
           </div>
-          <span className="hidden rounded-full border border-slate-800 bg-slate-900 px-3 py-1 text-xs text-slate-400 sm:inline-block">
-            ETag Smart Poller · Ruff + Bandit + Gemini 2.5 Flash
+          <span className="hidden items-center gap-2 rounded-full border border-slate-800 bg-slate-900 px-3 py-1 text-xs text-slate-300 sm:inline-flex">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            GitHub Sync Active
           </span>
         </div>
       </header>
@@ -183,13 +181,13 @@ export default function DashboardHomePage() {
         <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 shadow-xl">
           <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div>
-              <h2 className="text-lg font-semibold text-white">Monitor a GitHub Repository</h2>
+              <h2 className="text-lg font-semibold text-white">Add a repository</h2>
               <p className="text-sm text-slate-400">
-                Paste any public GitHub URL (e.g.{" "}
+                Paste a GitHub repository URL (such as{" "}
                 <code className="rounded bg-slate-800 px-1.5 py-0.5 text-xs text-indigo-300">
                   https://github.com/fastapi/fastapi
                 </code>
-                ). Ownership permissions are detected automatically.
+                ) to track open pull requests and generate inline reviews.
               </p>
             </div>
           </div>
@@ -208,7 +206,7 @@ export default function DashboardHomePage() {
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
-              {submitting ? "Adding & Syncing..." : "Monitor Repository"}
+              {submitting ? "Adding..." : "Add repository"}
             </button>
           </form>
 
@@ -227,22 +225,20 @@ export default function DashboardHomePage() {
         {/* Monitored Repositories Grid */}
         <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
-              Monitored Repositories ({repos.length})
+            <h2 className="text-sm font-semibold text-slate-300">
+              Repositories ({repos.length})
             </h2>
           </div>
 
           {loadingRepos ? (
             <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-8 text-center text-sm text-slate-400">
-              Loading monitored repositories...
+              Loading repositories...
             </div>
           ) : repos.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/30 p-10 text-center">
-              <p className="text-sm font-medium text-slate-300">
-                No repositories monitored yet.
-              </p>
+              <p className="text-sm font-medium text-slate-300">No repositories added yet</p>
               <p className="mt-1 text-xs text-slate-500">
-                Add a public GitHub repository above to fetch open Pull Requests and run Gemini reviews.
+                Paste a GitHub repository URL above to start reviewing open pull requests.
               </p>
             </div>
           ) : (
@@ -268,15 +264,17 @@ export default function DashboardHomePage() {
                     </div>
 
                     <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
-                      <span>{repo.open_pr_count} open PR(s)</span>
+                      <span>
+                        {repo.open_pr_count} open {repo.open_pr_count === 1 ? "PR" : "PRs"}
+                      </span>
                       <span>
                         {repo.last_synced_at
                           ? `Synced ${new Date(
                               repo.last_synced_at.endsWith("Z") || repo.last_synced_at.includes("+")
                                 ? repo.last_synced_at
                                 : `${repo.last_synced_at}Z`
-                            ).toLocaleTimeString()}`
-                          : "Never synced"}
+                            ).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                          : "Not synced yet"}
                       </span>
                     </div>
 
@@ -293,7 +291,7 @@ export default function DashboardHomePage() {
                         <RefreshCw
                           className={`h-3.5 w-3.5 ${syncingId === repo.id ? "animate-spin" : ""}`}
                         />
-                        Sync Now
+                        Sync
                       </button>
 
                       <div className="flex items-center gap-2">
@@ -327,12 +325,20 @@ export default function DashboardHomePage() {
         {selectedRepo ? (
           <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <GitPullRequest className="h-5 w-5 text-indigo-400" />
-                <h2 className="text-lg font-semibold text-white">
-                  Pull Requests — {selectedRepo.owner}/{selectedRepo.name}
-                </h2>
-                <OwnershipBadge mode={selectedRepo.ownership_mode} />
+              <div className="space-y-1">
+                <div className="flex items-center gap-3">
+                  <GitPullRequest className="h-5 w-5 text-indigo-400" />
+                  <h2 className="text-lg font-semibold text-white">
+                    {selectedRepo.owner}/{selectedRepo.name}
+                  </h2>
+                  <OwnershipBadge mode={selectedRepo.ownership_mode} />
+                </div>
+                {selectedRepo.ownership_mode !== "owned_writable" ? (
+                  <p className="text-xs text-slate-400">
+                    Read-only repository — you can review diffs, edit suggestions, and post comments,
+                    while direct branch commits are disabled.
+                  </p>
+                ) : null}
               </div>
               <button
                 type="button"
@@ -343,26 +349,22 @@ export default function DashboardHomePage() {
                 <RefreshCw
                   className={`h-3.5 w-3.5 ${syncingId === selectedRepo.id ? "animate-spin" : ""}`}
                 />
-                Refresh PRs
+                Refresh
               </button>
             </div>
-
-            {selectedRepo.ownership_mode !== "owned_writable" ? (
-              <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-2.5 text-xs text-amber-200/90">
-                <strong>Suggest-Only Mode:</strong> External repository detected (
-                <code>permissions.push == false</code>). Direct code commits are disabled; you can
-                review diffs, edit AI fix suggestions, copy Markdown, or post review comments.
-              </div>
-            ) : null}
 
             <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/50">
               {loadingPrs && prs.length === 0 ? (
                 <div className="p-8 text-center text-sm text-slate-400">
-                  Loading Pull Requests...
+                  Loading pull requests...
                 </div>
               ) : prs.length === 0 ? (
-                <div className="p-10 text-center text-sm text-slate-400">
-                  No pull requests found for this repository.
+                <div className="p-10 text-center">
+                  <p className="text-sm font-medium text-slate-300">No open pull requests</p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    When a pull request is opened on {selectedRepo.owner}/{selectedRepo.name}, it
+                    will appear here automatically.
+                  </p>
                 </div>
               ) : (
                 <div className="divide-y divide-slate-800/80">
@@ -397,7 +399,9 @@ export default function DashboardHomePage() {
                           <span>by @{pr.author}</span>
                           <span className="font-mono">{pr.head_sha.slice(0, 7)}</span>
                           <ReviewStatusBadge status={pr.review_status} />
-                          <span>{pr.finding_count} finding(s)</span>
+                          <span>
+                            {pr.finding_count} {pr.finding_count === 1 ? "finding" : "findings"}
+                          </span>
                         </div>
 
                         {pr.summary ? (
@@ -414,13 +418,13 @@ export default function DashboardHomePage() {
                           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
                         >
                           <Sparkles className="h-3.5 w-3.5 text-indigo-400" />
-                          Re-Run Review
+                          Re-run
                         </button>
                         <Link
                           href={`/prs/${pr.id}`}
                           className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500"
                         >
-                          Open Review
+                          Review
                           <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
                       </div>
