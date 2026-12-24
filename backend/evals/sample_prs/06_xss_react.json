@@ -1,0 +1,15 @@
+{
+  "id": "06_xss_react",
+  "title": "Render markdown comment preview",
+  "expect_finding": true,
+  "expected_category": "security",
+  "files": [
+    {
+      "filename": "frontend/CommentPreview.tsx",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,3 @@\n+export function CommentPreview({ html }: { html: string }) {\n+  return <div dangerouslySetInnerHTML={{ __html: html }} />;\n+}"
+    }
+  ]
+}

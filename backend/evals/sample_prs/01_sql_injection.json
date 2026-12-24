@@ -1,0 +1,15 @@
+{
+  "id": "01_sql_injection",
+  "title": "Add user lookup endpoint",
+  "expect_finding": true,
+  "expected_category": "security",
+  "files": [
+    {
+      "filename": "app/users.py",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "patch": "@@ -1,1 +1,4 @@\n def get_user_by_email(cursor, email: str):\n+    query = f\"SELECT id, email FROM users WHERE email = '{email}'\"\n+    cursor.execute(query)\n+    return cursor.fetchone()"
+    }
+  ]
+}

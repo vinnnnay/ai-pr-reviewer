@@ -1,0 +1,15 @@
+{
+  "id": "05_unsafe_yaml",
+  "title": "Load user YAML workflow",
+  "expect_finding": true,
+  "expected_category": "security",
+  "files": [
+    {
+      "filename": "app/loader.py",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,4 @@\n+import yaml\n+\n+def parse_workflow(raw_yaml: str) -> dict:\n+    return yaml.load(raw_yaml)"
+    }
+  ]
+}

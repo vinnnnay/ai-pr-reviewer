@@ -1,0 +1,15 @@
+{
+  "id": "12_clean_config",
+  "title": "Load API key from environment",
+  "expect_finding": false,
+  "expected_category": "clean",
+  "files": [
+    {
+      "filename": "app/settings.py",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,4 @@\n+import os\n+\n+def get_api_key() -> str:\n+    return os.environ.get(\"SERVICE_API_KEY\", \"\")"
+    }
+  ]
+}

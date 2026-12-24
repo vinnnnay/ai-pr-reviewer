@@ -1,0 +1,15 @@
+{
+  "id": "02_command_injection",
+  "title": "Add ping diagnostics helper",
+  "expect_finding": true,
+  "expected_category": "security",
+  "files": [
+    {
+      "filename": "app/net.py",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,4 @@\n+import subprocess\n+\n+def ping_host(host: str) -> int:\n+    return subprocess.call(f\"ping -c 1 {host}\", shell=True)"
+    }
+  ]
+}

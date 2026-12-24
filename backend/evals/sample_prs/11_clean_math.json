@@ -1,0 +1,15 @@
+{
+  "id": "11_clean_math",
+  "title": "Safe average helper with empty guard",
+  "expect_finding": false,
+  "expected_category": "clean",
+  "files": [
+    {
+      "filename": "app/math_utils.py",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,4 @@\n+def safe_average(values: list[float]) -> float:\n+    if not values:\n+        return 0.0\n+    return sum(values) / len(values)"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "id": "04_ssrf_webhook",
+  "title": "Add webhook preview fetcher",
+  "expect_finding": true,
+  "expected_category": "security",
+  "files": [
+    {
+      "filename": "app/webhooks.py",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,4 @@\n+import requests\n+\n+def fetch_webhook_metadata(url: str) -> str:\n+    return requests.get(url, timeout=5).text"
+    }
+  ]
+}

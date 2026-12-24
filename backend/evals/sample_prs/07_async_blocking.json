@@ -1,0 +1,15 @@
+{
+  "id": "07_async_blocking",
+  "title": "Add async retry backoff",
+  "expect_finding": true,
+  "expected_category": "bug",
+  "files": [
+    {
+      "filename": "app/worker.py",
+      "status": "added",
+      "additions": 5,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,5 @@\n+import time\n+\n+async def backoff_retry() -> None:\n+    time.sleep(2)\n+    return None"
+    }
+  ]
+}

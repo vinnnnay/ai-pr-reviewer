@@ -1,0 +1,238 @@
+================================================================================
+IMPLEMENTATION PLAN: AI PR MONITOR & CODE REVIEW DASHBOARD
+================================================================================
+
+1. PROJECT SUMMARY
+------------------
+AI PR Monitor & Code Review Dashboard lets you paste ANY public GitHub
+repository URL into a web dashboard, continuously monitor its open Pull
+Requests (PRs), run a multi-agent code & security review using Google Gemini,
+and view, edit, or optionally publish line-by-line code fix suggestions.
+
+Locked Stack & Defaults:
+- LLM Provider       : Google Gemini API (GEMINI_API_KEY, default: gemini-2.5-flash)
+- Agent Orchestration: LangGraph + Pydantic v2
+- Backend & Poller   : Python 3.11+, FastAPI, APScheduler, httpx
+- Static Pre-Checks  : Ruff + Bandit (run on Python diffs before LLM passes)
+- Database           : SQLModel (SQLite locally; PostgreSQL / Neon in production)
+- Frontend Dashboard : Next.js (App Router) + Tailwind CSS
+- GitHub Access      : Works on public repos out-of-the-box (60 req/hr) or with
+                       optional Fine-Grained Read-Only GITHUB_TOKEN in .env
+                       (5,000 req/hr; optional write scope for posting/applying)
+- Hosting (Zero-AWS) : Vercel (Frontend) + Render/Railway (Backend) + Neon (DB)
+
+Ownership & Action Guardrail (Suggest-Only vs. Owner Mode):
+- Someone else's repo (external_suggest_only):
+  Detected automatically via GitHub API permissions.push == false.
+  Direct code edits/commits are DISABLED. You can monitor PRs, view/edit/copy
+  AI suggested fixes in the dashboard, or manually click to post a review
+  suggestion comment.
+- Your own repo (owned_writable):
+  Detected automatically via GitHub API permissions.push == true.
+  Unlocks direct actions: posting one-click GitHub ```suggestion blocks or
+  applying an approved fix commit directly to the PR branch.
+
+
+2. SYSTEM ARCHITECTURE
+----------------------
+[Next.js Dashboard] --- (REST API) ---> [FastAPI Backend] <---> [SQLite / Postgres]
+(Paste Repo URL /                              ^
+ View Diffs /                                  |
+ Approve Fixes)                                | (stores findings & PR state)
+                                               |
+[APScheduler Poller] -- (ETag Poll) --> [GitHub REST API]
+(every 3-5 min)                                |
+       | (New PR or head_sha changed)          |
+       v                                       |
+[LangGraph + Gemini Review Engine]             |
+  1. Static Tools (ruff / bandit)              |
+  2. Parallel Gemini Reviewers:                |
+     - Bug & Logic Reviewer                    |
+     - Security Reviewer                       |
+     - Test & Quality Reviewer                 |
+  3. Critic & Line-Validator Node              |
+       |                                       |
+       +--> Saves validated findings to DB     |
+                                               |
+[Dashboard Human-Approved Suggestion] -> [FastAPI] -> [Post Comment / Apply Fix]
+
+
+3. REPOSITORY STRUCTURE
+-----------------------
+ai-pr-reviewer/
+|-- backend/
+|   |-- app/
+|   |   |-- main.py              # FastAPI app + CORS + APScheduler startup
+|   |   |-- config.py            # Pydantic BaseSettings (.env config)
+|   |   |-- db.py                # SQLModel engine & session dependency
+|   |   |-- models.py            # SQLModel tables + API schemas
+|   |   |-- github_client.py     # Async httpx client (ETag, PRs, files, post)
+|   |   |-- diff_parser.py       # Parse unified patch hunks -> valid line numbers
+|   |   |-- static_tools.py      # Run ruff & bandit safely on changed files
+|   |   |-- poller.py            # Background job: sync repos & queue PRs
+|   |   `-- agent/
+|   |       |-- schemas.py       # Pydantic Finding & ReviewResult models
+|   |       |-- prompts.py       # System prompts (Bug, Security, Test, Critic)
+|   |       `-- graph.py         # LangGraph StateGraph powered by Gemini API
+|   |-- tests/                   # Pytest unit tests (mocked GitHub & Gemini)
+|   |-- evals/                   # Sample buggy/clean PR diffs + run_evals.py
+|   |-- Dockerfile
+|   `-- pyproject.toml
+|-- frontend/                    # Next.js App Router + Tailwind dashboard
+|   |-- src/app/
+|   |   |-- page.tsx             # Home: Add Repo bar, repos, open PR feed
+|   |   `-- prs/[id]/page.tsx    # PR Workspace: Summary, diff view, AI fixes
+|   |-- package.json
+|   `-- Dockerfile
+|-- .github/workflows/
+|   `-- ci.yml                   # Automated ruff + pytest on push/PR
+|-- .env.example
+|-- docker-compose.yml
+|-- implementation.md
+|-- implementation_plan.txt
+`-- README.md
+
+
+4. ENVIRONMENT CONFIGURATION (.env.example)
+-------------------------------------------
+# Required: Google Gemini API Key (from Google AI Studio)
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-2.5-flash
+
+# Optional: GitHub Personal Access Token
+# Read-only fine-grained token gives 5,000 req/hr for monitoring public repos.
+# Add 'public_repo' (classic) or PR write scope if using "Post to GitHub".
+GITHUB_TOKEN=
+
+# Database (SQLite locally; swap to postgresql+psycopg://... in production)
+DATABASE_URL=sqlite:///./pr_reviewer.db
+
+# Poller & Review Guardrails
+POLL_INTERVAL_SECONDS=300
+AUTO_REVIEW_INITIAL_PRS=2
+MIN_FINDING_CONFIDENCE=0.75
+
+
+5. DATABASE SCHEMA (SQLModel)
+-----------------------------
+Table: monitored_repos
+- id               : int (PK)
+- owner            : str
+- name             : str
+- repo_url         : str (unique)
+- default_branch   : str (e.g. main)
+- ownership_mode   : str ("owned_writable" or "external_suggest_only")
+- can_apply_changes: bool (from GitHub permissions.push; False for external)
+- etag             : str | None (HTTP ETag for 304 Not Modified polling)
+- last_synced_at   : datetime | None
+- created_at       : datetime
+
+Table: pull_requests
+- id               : int (PK)
+- repo_id          : int (FK -> monitored_repos.id)
+- pr_number        : int
+- title            : str
+- author           : str
+- state            : str ("open" / "closed")
+- head_sha         : str (triggers re-review only when changed)
+- html_url         : str
+- review_status    : str ("pending" / "reviewing" / "completed" / "failed")
+- risk_level       : str | None ("low" / "medium" / "high")
+- summary          : str | None
+- updated_at       : datetime
+
+Table: review_findings
+- id               : int (PK)
+- pr_id            : int (FK -> pull_requests.id)
+- file_path        : str
+- line_number      : int (validated line number from diff hunk)
+- severity         : str ("critical" / "warning" / "suggestion")
+- category         : str ("bug" / "security" / "tests" / "quality")
+- title            : str
+- explanation      : str
+- original_code    : str | None
+- suggested_code   : str | None
+- confidence       : float (0.0 - 1.0)
+- source_agent     : str ("bug" / "security" / "tests" / "static")
+- user_edited_body : str | None
+- posted_to_github : bool (default False)
+- created_at       : datetime
+
+
+6. BACKEND API CONTRACT (FastAPI)
+---------------------------------
+- POST   /api/repos                : Add repo URL, detect ownership_mode, sync & queue latest PRs
+- GET    /api/repos                : List monitored repos with ownership_mode & PR counts
+- DELETE /api/repos/{repo_id}      : Stop monitoring and remove stored PRs/findings
+- POST   /api/repos/{repo_id}/sync : Manually trigger ETag-aware PR sync
+- GET    /api/repos/{repo_id}/prs  : List PRs with review_status & risk_level
+- GET    /api/prs/{pr_id}          : Get PR metadata, summary, diffs & findings
+- POST   /api/prs/{pr_id}/review   : Manually trigger/re-run Gemini LangGraph review
+- PATCH  /api/findings/{id}        : Edit explanation or suggested_code
+- POST   /api/findings/{id}/post   : (HITL) Post formatted suggestion comment to GitHub PR
+- POST   /api/findings/{id}/apply  : (Owner-Only) Commit approved fix to branch (403 if external)
+
+
+7. LANGGRAPH + GEMINI REVIEW PIPELINE
+-------------------------------------
+Step 1 - prepare_diff Node:
+  - diff_parser.py strips lockfiles/binaries (package-lock.json, uv.lock, *.png, dist/)
+    and extracts valid target line numbers per file from @@ -a,b +c,d @@ hunks.
+  - static_tools.py runs ruff and bandit on changed Python code.
+
+Step 2 - Parallel Reviewer Nodes (gemini-2.5-flash + Pydantic structured outputs):
+  - bug_reviewer      : Logic errors, null/None handling, async pitfalls, exceptions.
+  - security_reviewer : OWASP flaws (SQLi, SSRF, command injection, secrets) + bandit hints.
+  - test_reviewer     : Missing unit tests for new behavior, error-path gaps.
+
+Step 3 - critic_filter Node:
+  - Merges static findings + all 3 agent outputs.
+  - Deduplicates findings targeting the same (file_path, line_number).
+  - Drops any finding whose line_number is not in valid diff lines.
+  - Drops low-confidence noise (confidence < MIN_FINDING_CONFIDENCE).
+  - Synthesizes a 2-3 sentence PR summary and final risk_level (low / medium / high).
+
+
+8. PHASED IMPLEMENTATION CHECKLIST
+----------------------------------
+Phase 1 - Backend Foundation & GitHub Diff Parser
+[ ] Create backend/pyproject.toml, .env.example, and config.py
+[ ] Implement db.py and models.py (monitored_repos, pull_requests, review_findings)
+[ ] Implement github_client.py (URL parser, repo/PR fetch with ETag, post comment)
+[ ] Implement diff_parser.py (file filtering + unified patch line-number mapper)
+
+Phase 2 - LangGraph + Gemini Multi-Agent Engine
+[ ] Implement agent/schemas.py (Finding, AgentFindings, ReviewOutput)
+[ ] Implement static_tools.py (ruff & bandit JSON runners)
+[ ] Implement agent/prompts.py and agent/graph.py (LangGraph workflow)
+
+Phase 3 - FastAPI Endpoints & Smart Poller
+[ ] Implement poller.py (APScheduler job checking ETag and (pr_number, head_sha))
+[ ] Implement FastAPI routes in main.py (including 403 guard on /apply for external repos)
+
+Phase 4 - Next.js Monitoring Dashboard
+[ ] Scaffold frontend/ with Next.js App Router + Tailwind CSS
+[ ] Home Page: Add Repo URL bar, repo cards (Suggest Only vs Owner Mode badge),
+    Sync Now button, open PR table with risk badges
+[ ] PR Review Page: Summary banner, file diff view, inline AI finding cards,
+    code suggestion box, Edit, Copy Markdown, Post Suggestion to GitHub,
+    and Owner-Only Apply Fix button
+
+Phase 5 - Tests, Gemini Evals & Deployment
+[ ] Write pytest unit tests (diff_parser, critic_filter, mocked GitHub ETag, API)
+[ ] Create evals/sample_prs/ (10-15 synthetic buggy & clean diffs) + run_evals.py
+    to measure detection recall, false-positive rate, and cost/latency per PR
+[ ] Add Dockerfile, docker-compose.yml, .github/workflows/ci.yml, and README.md
+
+
+9. VERIFICATION COMMANDS
+------------------------
+# 1. Backend tests (mocked GitHub & Gemini)
+cd backend && pytest
+
+# 2. Run AI review benchmark against sample diffs
+python -m evals.run_evals
+
+# 3. Run full stack locally
+docker compose up --build
+================================================================================

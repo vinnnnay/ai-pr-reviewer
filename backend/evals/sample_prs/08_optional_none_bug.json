@@ -1,0 +1,15 @@
+{
+  "id": "08_optional_none_bug",
+  "title": "Normalize optional username",
+  "expect_finding": true,
+  "expected_category": "bug",
+  "files": [
+    {
+      "filename": "app/profile.py",
+      "status": "added",
+      "additions": 2,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,2 @@\n+def normalize_username(username: str | None) -> str:\n+    return username.strip()"
+    }
+  ]
+}
